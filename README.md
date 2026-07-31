@@ -61,7 +61,7 @@ ratios from 0 to 12.
 > correspond to any specific experiment. The dataset is fully synthetic and
 > reproducible from a seed.
 
-![Accuracy vs time separation](figures/time_sep_hard_K.png)
+![Accuracy vs time separation](figures/accuracy_vs_time_sep_K_colab.png)
 
 Hard configuration (`noise_rate = 0.08`, `hits_per_ring = (5, 15)`,
 `r_range = (0.10, 0.40)`), 9 seeds, 15 epochs — tuned so accuracy stays well
