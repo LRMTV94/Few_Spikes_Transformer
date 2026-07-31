@@ -6,6 +6,7 @@
 #  Sweep: activation (GELU / FS at several K) x seeds
 #  Runtime > Change runtime type > GPU
 # =====================================================================
+
 import math
 import json
 import numpy as np
@@ -24,6 +25,7 @@ print(f"Device: {device}")
 # =====================================================================
 
 class JetNetDataset(Dataset):
+
     """Each jet is a cloud of particles with features (etarel, phirel, ptrel),
     padded to num_particles and masked. Same structure as the synthetic
     (x, y, t) hit sequences, so the transformer works unchanged.
@@ -303,14 +305,16 @@ for j, (act, K) in enumerate(CONFIGS):
 
 
 # =====================================================================
-#  6. Summary + plots
+#  6. Summary
 # =====================================================================
 
 print("\n" + "=" * 70)
 print(f"Summary — JetNet {JET_TYPES} (mean +/- std over {nS} seeds)")
 print("=" * 70)
+
 print(f"{'config':>10} | {'accuracy':>16} | {'spikes/neuron':>14} | {'% budget':>9}")
 print("-" * 70)
+
 for j, (act, K) in enumerate(CONFIGS):
     if act == "gelu":
         print(f"{NAMES[j]:>10} | {acc[j].mean()*100:6.2f}% +/- {acc[j].std()*100:4.2f} | "
@@ -322,51 +326,6 @@ for j, (act, K) in enumerate(CONFIGS):
 print(f"\nGap GELU - FS:")
 for j in range(1, nC):
     print(f"  {NAMES[j]:>8}: {(acc[0].mean()-acc[j].mean())*100:+.2f} pp")
-
-means = acc[1:].mean(1)
-noise = acc[1:].std(1).mean()
-spread = (means.max() - means.min()) * 100
-print(f"\nSpread across K: {spread:.2f} pp | seed noise {noise*100:.2f} pp -> "
-      f"{'K MATTERS' if spread > 2*noise*100 else 'flat'}")
-
-
-fig, ax = plt.subplots(1, 2, figsize=(12, 4.5))
-
-xs = range(nC)
-colors = ["tab:green"] + ["tab:blue"] * len(K_VALUES)
-ax[0].bar(xs, (acc.mean(1)*100).tolist(), yerr=(acc.std(1)*100).tolist(),
-          capsize=4, color=colors, alpha=0.85)
-
-ax[0].axhline(acc[0].mean().item()*100, color='k', ls='--', lw=1,
-              label="GELU baseline")
-
-ax[0].axhline(100/N_CLASSES, color='r', ls=':', lw=1, label="chance")
-ax[0].set_xticks(list(xs))
-ax[0].set_xticklabels(NAMES, rotation=20, fontsize=8)
-ax[0].set_ylabel("test accuracy [%]")
-ax[0].set_ylim(min(45, 100/N_CLASSES - 5), max((acc.mean(1)*100).tolist()) + 3)
-ax[0].set_title(f"JetNet {'/'.join(JET_TYPES)} ({nS} seeds)")
-ax[0].legend(fontsize=8)
-ax[0].grid(alpha=0.3, axis='y')
-
-# accuracy vs attivita' (energy proxy)
-fs_idx = list(range(1, nC))
-ax[1].errorbar(spk[fs_idx].mean(1).tolist(), (acc[fs_idx].mean(1)*100).tolist(),
-               yerr=(acc[fs_idx].std(1)*100).tolist(), marker='s', capsize=4,
-               color="tab:blue")
-for j in fs_idx:
-    ax[1].annotate(f"K={CONFIGS[j][1]}", (spk[j].mean().item(), acc[j].mean().item()*100),
-                   textcoords="offset points", xytext=(6, -10), fontsize=9)
-ax[1].axhline(acc[0].mean().item()*100, color='k', ls='--', lw=1, label="GELU")
-ax[1].set_xlabel("mean spikes per neuron")
-ax[1].set_ylabel("test accuracy [%]")
-ax[1].set_title("Accuracy vs activity (energy proxy)")
-ax[1].legend(fontsize=8)
-ax[1].grid(alpha=0.3)
-
-fig.tight_layout()
-fig.savefig("jetnet_fs_vs_gelu.png", dpi=150, bbox_inches="tight")
-plt.show()
 
 with open("results_jetnet.json", "w") as f:
     json.dump({"jet_types": JET_TYPES, "num_particles": NUM_PART,

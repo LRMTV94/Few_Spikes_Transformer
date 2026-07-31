@@ -11,10 +11,11 @@ choice directly: the same transformer, with only the feed-forward activation
 swapped, on two point-cloud tasks — a synthetic detector benchmark with a
 controllable difficulty knob, and **real LHC jet data**.
 
-**Answer: yes, at a cost of roughly a quarter of a percentage point.** On real
-data FS reaches **78.61% ± 0.30** against GELU's **78.86% ± 0.25**, firing
-**0.12 times per neuron**. On the synthetic task the two are indistinguishable
-across 7 difficulty levels. K is irrelevant everywhere.
+**Answer: yes, at a cost of at most a third of a percentage point.** On the
+synthetic task the two activations are indistinguishable across 7 difficulty
+levels; on real data GELU leads by 0.20–0.34 pp. A neuron emitting **a single
+binary spike, firing roughly once every ten inputs**, is enough. K is irrelevant
+everywhere.
 
 ![Sample events](figures/sample_events.png)
 
@@ -41,48 +42,9 @@ fixed to their geometric values (`T_k = d_k = h_k = 2^-k`). Padding is handled
 with an attention mask — verified by checking that perturbing padded positions
 leaves the output bit-identical.
 
-## Task 1 — JetNet (real LHC data)
+---
 
-[JetNet](https://github.com/jet-net/JetNet) stores each jet as a cloud of up to
-150 particles with features `(η_rel, φ_rel, p_T_rel)` plus a mask — the same
-structure as the synthetic hit sequences, so the model runs unchanged.
-
-Task: **gluon vs light-quark discrimination**, the standard hard benchmark
-(these jets are notoriously similar). 30 particles per jet, 243,551 training and
-52,190 test jets, 5 seeds, 20 epochs.
-
-| Config | Accuracy | Gap vs GELU | Spikes / neuron | % of K budget |
-|---|---|---|---|---|
-| GELU | **78.86% ± 0.25** | — | — | — |
-| FS K=1 | 78.61% ± 0.30 | +0.25 pp | 0.119 | 11.9% |
-| FS K=2 | 78.65% ± 0.25 | +0.20 pp | 0.239 | 12.0% |
-| FS K=4 | 78.53% ± 0.42 | +0.33 pp | 0.278 | 7.0% |
-| FS K=8 | 78.52% ± 0.64 | +0.34 pp | 0.461 | 5.8% |
-
-<sub>Mean ± std over 5 paired seeds. Absolute accuracy is in line with published
-results for this task at 30 constituents.</sub>
-
-**There is a small but systematic cost.** GELU leads at every K, by 0.20–0.34 pp.
-The gap is within seed variability in *magnitude* (pooled std 0.37 pp) but
-consistent in *sign* across all four configurations — which is a weaker claim
-than "identical", and worth stating as such.
-
-**K is irrelevant**: 0.14 pp spread from K=1 to K=8, while the spike count rises
-four-fold. Note also that the fraction of the budget used *falls* with K (11.9%
-at K=1, 5.8% at K=8): the network does not spend the extra capacity it is given.
-
-<details>
-<summary>A note on statistical significance</summary>
-
-Paired t-tests across the 5 seeds mark **K=2 as significant** (t = 6.80,
-p < 0.05) and the other three as not — yet K=2 has the *smallest* gap of the
-four (+0.20 pp). Its p-value is low only because the per-seed differences
-happened to be unusually consistent, not because the effect is larger. With
-n = 5 this is a textbook case of statistical significance without practical
-relevance, and the effect sizes (all ≤ 0.34 pp) are the meaningful quantity.
-</details>
-
-## Task 2 — Synthetic temporal ring counting
+## Task 1 — Synthetic temporal ring counting
 
 Each event is a **time-ordered sequence of hits** `(x, y, t)` on a sparse sensor
 grid; the model counts how many Cherenkov-like rings produced them. Hits from
@@ -103,7 +65,7 @@ ratios from 0 to 12.
 
 Hard configuration (`noise_rate = 0.08`, `hits_per_ring = (5, 15)`,
 `r_range = (0.10, 0.40)`), 9 seeds, 15 epochs — tuned so accuracy stays well
-below ceiling:
+below ceiling and differences have room to appear:
 
 | `time_sep` | GELU | FS K=1 | FS K=2 | FS K=4 | FS K=8 |
 |---|---|---|---|---|---|
@@ -112,16 +74,20 @@ below ceiling:
 | 0.25 | 84.43 ± 1.86 | 84.09 ± 1.48 | 84.29 ± 1.70 | 83.64 ± 1.37 | 84.50 ± 1.40 |
 | 0.60 | 89.42 ± 1.44 | 88.57 ± 2.99 | 89.53 ± 1.70 | 88.99 ± 2.72 | 88.59 ± 3.46 |
 
-<sub>Abridged; full 7-point sweep in `results/`.</sub>
+<sub>Abridged; the full 7-point sweep (including K=6) is in `results/`.</sub>
 
-Here the two activations are **genuinely indistinguishable**: across all 35
-GELU-vs-FS comparisons the mean absolute gap is 0.3 pp and the sign is not
-consistent — FS is ahead in 15 of them. This holds at both ends of the range,
-including `time_sep = 0`, where there is no temporal information at all.
+The two activations are **genuinely indistinguishable**: across all 35
+GELU-vs-FS comparisons the mean absolute gap is 0.32 pp and the sign is not
+consistent — FS is ahead in 16 of them. This holds at both ends of the range,
+including `time_sep = 0`, where there is no temporal information at all and the
+model must work from geometry alone.
+
+### K does not matter, at any difficulty
 
 The original hypothesis was that K would matter *more* when the task is hard:
-finer resolution should help when the signal is ambiguous. It does not. At every
-difficulty, the spread across K=1…8 is smaller than the seed noise:
+finer activation resolution should help when the signal is ambiguous. It does
+not. At every difficulty, the spread across K=1…8 is smaller than the seed noise
+at that difficulty:
 
 | `time_sep` | spread across K | seed noise | verdict |
 |---|---|---|---|
@@ -146,30 +112,94 @@ was run. The two are **not directly comparable** (different dataset parameters
 and seed counts), but the agreement across regimes is reassuring.
 </details>
 
+---
+
+## Task 2 — JetNet (real LHC data)
+
+[JetNet](https://github.com/jet-net/JetNet) stores each jet as a cloud of
+particles with features `(η_rel, φ_rel, p_T_rel)` plus a mask — the same
+structure as the synthetic hit sequences, so the model runs **unchanged**.
+
+Task: **gluon vs light-quark discrimination**, the standard hard benchmark
+(these jets are notoriously similar). 30 particles per jet, 243,551 training and
+52,190 test jets, 5 seeds, 20 epochs.
+
+![JetNet accuracy](figures/jetnet_accuracy.png)
+
+| Config | Accuracy | Gap vs GELU | Spikes / neuron | % of K budget |
+|---|---|---|---|---|
+| GELU | **78.86% ± 0.25** | — | — | — |
+| FS K=1 | 78.61% ± 0.30 | +0.25 pp | 0.119 | 11.9% |
+| FS K=2 | 78.65% ± 0.25 | +0.20 pp | 0.239 | 12.0% |
+| FS K=4 | 78.53% ± 0.42 | +0.33 pp | 0.278 | 7.0% |
+| FS K=8 | 78.52% ± 0.64 | +0.34 pp | 0.461 | 5.8% |
+
+<sub>Mean ± std over 5 paired seeds. Absolute accuracy is in line with published
+results for this task at 30 constituents.</sub>
+
+**Here there is a small but systematic cost.** GELU leads at every K, by
+0.20–0.34 pp. The gap is within seed variability in *magnitude* (pooled std
+0.37 pp) but consistent in *sign* across all four configurations — a weaker
+claim than "identical", and worth stating as such.
+
+**K is again irrelevant**: 0.14 pp spread from K=1 to K=8, while the spike count
+rises four-fold. Note also that the fraction of budget used *falls* with K
+(11.9% at K=1, 5.8% at K=8): the network does not spend the extra capacity.
+
+<details>
+<summary>A note on statistical significance</summary>
+
+Paired t-tests across the 5 seeds mark **K=2 as significant** (t = 6.80,
+p < 0.05) and the other three as not — yet K=2 has the *smallest* gap of the
+four (+0.20 pp). Its p-value is low only because the per-seed differences
+happened to be unusually consistent, not because the effect is larger. With
+n = 5 this is a textbook case of statistical significance without practical
+relevance; the effect sizes (all ≤ 0.34 pp) are the meaningful quantity.
+</details>
+
+---
+
 ## Summary across both tasks
+
+![Gap summary](figures/summary_gaps.png)
+
+The left panel makes the difference between the two tasks visible: on the
+synthetic benchmark the gaps scatter around zero (FS ahead in 16 of 35
+comparisons), while on JetNet all four sit above it. The effect is small either
+way — most points fall inside one pooled seed standard deviation — but on real
+data the sign is systematic.
+
+The right panel shows something the tables hide: **the network never spends its
+spike budget.** Given K time steps it could emit up to K spikes per neuron; it
+emits an order of magnitude fewer, and the curve flattens as K grows. On JetNet,
+going from K=1 to K=8 multiplies the available budget eightfold and the emitted
+spikes by less than four — for no accuracy gain at all.
 
 | | Task | GELU | FS K=1 | Spikes / neuron |
 |---|---|---|---|---|
-| Real data | JetNet g vs q | 78.86% | 78.61% | 0.12 |
 | Synthetic | rings, `time_sep`=0 | 81.04% | 80.71% | 0.06 |
+| Real data | JetNet g vs q | 78.86% | 78.61% | 0.12 |
 
-The picture is consistent: a neuron emitting **a single binary spike, and firing
-on roughly one input in ten**, performs within a fraction of a percentage point
-of a full-precision GELU inside a transformer. The attention carries the
-structure; the activation only has to be a nonlinearity. Increasing K buys
-nothing on either task.
+A neuron emitting **a single binary spike, and firing on roughly one input in
+ten**, performs within a fraction of a percentage point of a full-precision GELU
+inside a transformer. The attention carries the structure; the activation only
+has to be a nonlinearity.
 
 This replicates, on a transformer and now on real measurements, the same
 conclusion found for MLPs and CNNs in the
 [ring-counting repository](https://github.com/LRMTV94/Few_Spikes_SNN).
 
+---
+
 ## Usage
 
-The full experiments are self-contained scripts intended for Colab with a GPU
-(the synthetic sweep is 378 runs — minutes on an A100, days on a laptop CPU):
+The full sweeps are self-contained single-file scripts, intended for Colab with
+a GPU — the synthetic sweep alone is 378 runs (minutes on an A100, days on a
+laptop CPU), and the JetNet run downloads and trains on ~300k jets:
 
 ```bash
-# Colab: open colab/fs_transformer_colab.py, Runtime > GPU, run
+# Colab: open experiment_colab.py (synthetic) or jetnet_colab.py (real data),
+# Runtime > Change runtime type > GPU, then run
 ```
 
 The modular version is for local development and quick checks:
@@ -180,9 +210,12 @@ pip install -r requirements.txt
 
 python src/data/temporal_rings.py   # generate and preview sample events
 python src/model.py                 # parameter parity + padding-invariance checks
-python experiments.py               # time_sep x K sweep (reduce sizes on CPU)
-python jetnet_experiment.py         # JetNet g vs q (downloads ~1 GB on first run)
+python experiment.py                # time_sep x K sweep (reduce sizes to run on CPU)
+python make_figures.py              # regenerate all plots from results/*.json
 ```
+
+The JetNet experiment exists only as a Colab script: it needs the dataset
+download and a GPU to be practical.
 
 `results/*.json` are included, so every figure and table can be regenerated
 without retraining.
@@ -193,11 +226,11 @@ without retraining.
 src/
 ├── model.py                 # FS neuron, surrogate, masked-attention transformer
 └── data/
-    ├── temporal_rings.py    # synthetic (x, y, t) hit sequences
-    └── jetnet_adapter.py    # JetNet particle clouds -> (seq, mask, label)
-colab/                       # self-contained single-file versions
-experiments.py               # synthetic time_sep x K sweep
-jetnet_experiment.py         # real-data sweep
+    └── temporal_rings.py    # synthetic (x, y, t) hit sequences
+experiment.py                # synthetic time_sep x K sweep (modular, local)
+experiment_colab.py          # same sweep, self-contained for Colab
+jetnet_colab.py              # JetNet g vs q sweep, self-contained for Colab
+make_figures.py              # plots from stored results
 results/                     # raw results (JSON)
 figures/                     # generated plots
 ```
