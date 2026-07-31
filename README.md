@@ -67,12 +67,16 @@ Hard configuration (`noise_rate = 0.08`, `hits_per_ring = (5, 15)`,
 `r_range = (0.10, 0.40)`), 9 seeds, 15 epochs — tuned so accuracy stays well
 below ceiling and differences have room to appear:
 
+<div align="center">
+
 | `time_sep` | GELU | FS K=1 | FS K=2 | FS K=4 | FS K=8 |
 |---|---|---|---|---|---|
 | 0.00 | 81.04 ± 0.52 | 80.71 ± 0.64 | 80.99 ± 0.49 | 80.78 ± 0.40 | 80.74 ± 0.90 |
 | 0.10 | 82.68 ± 0.74 | 83.12 ± 0.75 | 82.82 ± 0.99 | 82.58 ± 0.70 | 82.72 ± 0.66 |
 | 0.25 | 84.43 ± 1.86 | 84.09 ± 1.48 | 84.29 ± 1.70 | 83.64 ± 1.37 | 84.50 ± 1.40 |
 | 0.60 | 89.42 ± 1.44 | 88.57 ± 2.99 | 89.53 ± 1.70 | 88.99 ± 2.72 | 88.59 ± 3.46 |
+
+</div>
 
 <sub>Abridged; the full 7-point sweep (including K=6) is in `results/`.</sub>
 
@@ -89,16 +93,22 @@ finer activation resolution should help when the signal is ambiguous. It does
 not. At every difficulty, the spread across K=1…8 is smaller than the seed noise
 at that difficulty:
 
+<div align="center">
+
 | `time_sep` | spread across K | seed noise | verdict |
 |---|---|---|---|
 | 0.00 | 0.28 pp | 0.69 pp | flat |
 | 0.25 | 0.86 pp | 1.47 pp | flat |
 | 0.60 | 2.16 pp | 2.92 pp | flat |
 
+</div>
+
 <details>
 <summary>Secondary run: easier configuration (local, CPU)</summary>
 
 `noise_rate = 0.02`, `hits_per_ring = (15, 30)`, K=4 only, 3 seeds:
+
+<div align="center">
 
 | `time_sep` | GELU | FS K=4 | gap |
 |---|---|---|---|
@@ -106,6 +116,8 @@ at that difficulty:
 | 0.25 | 97.95 ± 1.30 | 96.12 ± 3.56 | +1.83 |
 | 1.00 | 99.85 ± 0.13 | 99.93 ± 0.08 | −0.08 |
 | 2.00 | 100.00 ± 0.00 | 98.87 ± 1.88 | +1.13 |
+
+</div>
 
 The task saturates above `time_sep = 0.5`, which is why the hard configuration
 was run. The two are **not directly comparable** (different dataset parameters
@@ -126,6 +138,8 @@ Task: **gluon vs light-quark discrimination**, the standard hard benchmark
 
 ![JetNet accuracy](figures/jetnet_accuracy.png)
 
+<div align="center">
+
 | Config | Accuracy | Gap vs GELU | Spikes / neuron | % of K budget |
 |---|---|---|---|---|
 | GELU | **78.86% ± 0.25** | — | — | — |
@@ -133,6 +147,8 @@ Task: **gluon vs light-quark discrimination**, the standard hard benchmark
 | FS K=2 | 78.65% ± 0.25 | +0.20 pp | 0.239 | 12.0% |
 | FS K=4 | 78.53% ± 0.42 | +0.33 pp | 0.278 | 7.0% |
 | FS K=8 | 78.52% ± 0.64 | +0.34 pp | 0.461 | 5.8% |
+
+</div>
 
 <sub>Mean ± std over 5 paired seeds. Absolute accuracy is in line with published
 results for this task at 30 constituents.</sub>
@@ -175,10 +191,14 @@ emits an order of magnitude fewer, and the curve flattens as K grows. On JetNet,
 going from K=1 to K=8 multiplies the available budget eightfold and the emitted
 spikes by less than four — for no accuracy gain at all.
 
+<div align="center">
+
 | | Task | GELU | FS K=1 | Spikes / neuron |
 |---|---|---|---|---|
 | Synthetic | rings, `time_sep`=0 | 81.04% | 80.71% | 0.06 |
 | Real data | JetNet g vs q | 78.86% | 78.61% | 0.12 |
+
+</div>
 
 A neuron emitting **a single binary spike, and firing on roughly one input in
 ten**, performs within a fraction of a percentage point of a full-precision GELU
