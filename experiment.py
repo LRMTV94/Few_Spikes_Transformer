@@ -186,4 +186,4 @@ results = {
 with open("results_time_sep.json", "w") as f:
     json.dump(results, f, indent=2)
 
-print("\nSaved: figures/accuracy_vs_time_sep.png, figures/results/results_time_sep.json")
+print("\nSaved: figures/accuracy_vs_time_sep.png, results/results_time_sep.json")
