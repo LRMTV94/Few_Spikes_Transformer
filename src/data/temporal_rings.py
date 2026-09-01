@@ -6,6 +6,10 @@ import matplotlib.pyplot as plt
 from torch.utils.data import Dataset
 from pathlib import Path
 
+# ===============================================
+#        OCTAGON MASK (RING's GEOMETRY)
+# ===============================================
+
 def octagon_mask(n):
     cut = n // 4
     m = torch.ones(n, n, dtype=torch.bool)
@@ -14,6 +18,9 @@ def octagon_mask(n):
         m[n - 1 - i, :cut - i] = m[n - 1 - i, n - cut + i:] = False
     return m
 
+# ===============================================
+#        DATA SYNTHETIC GENERATOR (RING)
+# ===============================================
 
 class TemporalRingDataset(Dataset):
     def __init__(self, n_events, grid_size, max_rings, hits_per_ring, r_range, spatial_smear, time_sep, time_smear, noise_rate, max_hits, seed):
@@ -60,9 +67,9 @@ class TemporalRingDataset(Dataset):
             
             if hits:
                 arr = torch.tensor(hits)
-                # normalise time to [0,1] within the event
                 tmin, tmax = arr[:, 2].min(), arr[:, 2].max()
                 arr[:, 2] = (arr[:, 2] - tmin) / (tmax - tmin + 1e-8)
+                
                 seq[:len(hits)] = arr
                 m[:len(hits)] = True
 
@@ -101,8 +108,7 @@ if __name__ == "__main__":
         seq, m, lbl = ds[i]
         h = seq[m]
         sc = ax.scatter(h[:, 0], h[:, 1], c=h[:, 2], cmap="viridis", s=20, vmin=0, vmax=1)
-        ax.set_title(f"{int(lbl)+1} ring" + ("s" if lbl else "") +
-                     f", {int(m.sum())} hits", fontsize=9)
+        ax.set_title(f"{int(lbl)+1} ring" + ("s" if lbl else "") + f", {int(m.sum())} hits", fontsize=9)
         ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.set_aspect("equal")
         ax.set_xticks([]); ax.set_yticks([])
         

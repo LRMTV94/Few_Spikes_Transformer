@@ -21,15 +21,17 @@ print(f"Device: {device}")
 
 
 # =====================================================================
-#  1. Dataset — JetNet particle clouds
+#                        JETNET DATASET
 # =====================================================================
 
 class JetNetDataset(Dataset):
 
-    """Each jet is a cloud of particles with features (etarel, phirel, ptrel),
-    padded to num_particles and masked. Same structure as the synthetic
-    (x, y, t) hit sequences, so the transformer works unchanged.
-    Task: classify the jet's origin."""
+    ''' Jetnet Dataset: Each jet is a cloud of particles with features 
+    (etarel, phirel, ptrel), padded to num_particles and masked. Same 
+    structure as the synthetic (x, y, t) hit sequences, so the transformer 
+    works unchanged.
+    
+    Task: classify the jet's origin'''
 
     def __init__(self, jet_types, num_particles, split, data_dir, seed):
         from jetnet.datasets import JetNet
@@ -60,7 +62,7 @@ class JetNetDataset(Dataset):
 
 
 # =====================================================================
-#  2. FS neuron + surrogate gradient
+#                 FS NEURON + SURROGATE GRADIENT
 # =====================================================================
 
 class TriangularSpike(torch.autograd.Function):
@@ -87,6 +89,7 @@ class FSNeuron(nn.Module):
         self.K = K
         self.width = surrogate_width
         g = 2.0 ** -(torch.arange(K, dtype=torch.float32))
+        
         self.register_buffer("T", g.clone())
         self.register_buffer("d", g.clone())
         self.register_buffer("h", g.clone())
@@ -118,7 +121,7 @@ def make_activation(kind, K, width):
 
 
 # =====================================================================
-#  3. Transformer with padding-aware attention
+#                       TRASFORMER
 # =====================================================================
 
 class MultiHeadSelfAttention(nn.Module):
@@ -156,7 +159,7 @@ class TransformerBlock(nn.Module):
 
         self.mlp = nn.Sequential(
             nn.Linear(d_model, hidden),
-            make_activation(activation, K, width),     # <-- unica differenza
+            make_activation(activation, K, width),
             nn.Linear(hidden, d_model),
         )
 
@@ -204,7 +207,61 @@ class HitTransformer(nn.Module):
 
 
 # =====================================================================
-#  4. Config
+#                         HELPER+TRAINING
+# =====================================================================
+
+
+def build_model(activation, K):
+    return HitTransformer(in_dim=3, n_classes=N_CLASSES, d_model=64, n_heads=4,
+                          depth=2, max_hits=NUM_PART, mlp_ratio=4,
+                          activation=activation, K=(K if K else 1), width=WIDTH)
+
+
+def train_and_eval(activation, K, seed, desc):
+
+    torch.manual_seed(seed)
+    model = build_model(activation, K).to(device)
+    opt = torch.optim.Adam(model.parameters(), lr=LR)
+
+    model.train()
+    for ep in range(EPOCHS):
+        running_loss = 0.0
+        
+        for seq, mask, y in train_dl:
+            opt.zero_grad()
+            
+            seq, mask, y = seq.to(device), mask.to(device), y.to(device)
+            loss = F.cross_entropy(model(seq, mask), y)
+            loss.backward()
+            opt.step()
+            running_loss += loss.item()
+            
+        if (ep + 1) % 10 == 0:
+            print(f"      {desc} ep {ep+1}/{EPOCHS} loss {running/len(train_dl):.4f}",
+                  flush=True)
+
+    model.eval()
+    fs = model.fs_layers()
+    correct = 0
+    total = 0
+    nb = 0
+    spk = torch.zeros(max(len(fs), 1))
+    
+    with torch.no_grad():
+        for seq, mask, y in test_dl:
+            seq, mask, y = seq.to(device), mask.to(device), y.to(device)
+            correct += (model(seq, mask).argmax(1) == y).sum().item()
+            total += y.shape[0]
+            for i, m in enumerate(fs):
+                spk[i] += m.last_spike_count.mean().item()
+            nb += 1
+
+    spikes = float("nan") if not fs else (spk / nb).mean().item()
+    return correct / total, spikes
+
+
+# =====================================================================
+#                       CONFIGURATION
 # =====================================================================
 
 JET_TYPES = ["g", "q"]          # gluon vs light quark
@@ -221,67 +278,23 @@ BATCH     = 128
 CONFIGS = [("gelu", None)] + [("fs", k) for k in K_VALUES]
 NAMES   = [a.upper() + (f" K={k}" if k else "") for a, k in CONFIGS]
 
-
-# --- carica una volta sola: i dati non dipendono da attivazione o seed ---
 train_ds = JetNetDataset(JET_TYPES, NUM_PART, "train", DATA_DIR, seed=42)
 test_ds  = JetNetDataset(JET_TYPES, NUM_PART, "test",  DATA_DIR, seed=42)
+
 N_CLASSES = train_ds.n_classes
 
 train_dl = DataLoader(train_ds, batch_size=BATCH, shuffle=True)
 test_dl  = DataLoader(test_ds,  batch_size=512, shuffle=False)
 
-print(f"\nJetNet {JET_TYPES}: train {len(train_ds)} | test {len(test_ds)} | "
-      f"{N_CLASSES} classes")
+print(f"\nJetNet {JET_TYPES}: train {len(train_ds)} | test {len(test_ds)} | {N_CLASSES} classes")
 print(f"  sequence shape: {tuple(train_ds[0][0].shape)}")
+
 print(f"  particles per jet: mean {train_ds.mask.sum(1).float().mean():.1f} / {NUM_PART}")
 print(f"  train label distribution: {torch.bincount(train_ds.y).tolist()}")
 print(f"  chance level: {100/N_CLASSES:.1f}%\n")
 
-
-def build_model(activation, K):
-    return HitTransformer(in_dim=3, n_classes=N_CLASSES, d_model=64, n_heads=4,
-                          depth=2, max_hits=NUM_PART, mlp_ratio=4,
-                          activation=activation, K=(K if K else 1), width=WIDTH)
-
-
-def train_and_eval(activation, K, seed, desc):
-    torch.manual_seed(seed)                  # stessa init a parita' di seed
-    model = build_model(activation, K).to(device)
-    opt = torch.optim.Adam(model.parameters(), lr=LR)
-
-    model.train()
-    for ep in range(EPOCHS):
-        running = 0.0
-        for seq, mask, y in train_dl:
-            opt.zero_grad()
-            seq, mask, y = seq.to(device), mask.to(device), y.to(device)
-            loss = F.cross_entropy(model(seq, mask), y)
-            loss.backward()
-            opt.step()
-            running += loss.item()
-        if (ep + 1) % 10 == 0:
-            print(f"      {desc} ep {ep+1}/{EPOCHS} loss {running/len(train_dl):.4f}",
-                  flush=True)
-
-    model.eval()
-    fs = model.fs_layers()
-    correct = total = nb = 0
-    spk = torch.zeros(max(len(fs), 1))
-    with torch.no_grad():
-        for seq, mask, y in test_dl:
-            seq, mask, y = seq.to(device), mask.to(device), y.to(device)
-            correct += (model(seq, mask).argmax(1) == y).sum().item()
-            total += y.shape[0]
-            for i, m in enumerate(fs):
-                spk[i] += m.last_spike_count.mean().item()
-            nb += 1
-
-    spikes = float("nan") if not fs else (spk / nb).mean().item()
-    return correct / total, spikes
-
-
 # =====================================================================
-#  5. Sweep: CONFIGS x SEEDS
+#                         SWEEP: CONFIGS x SEEDS
 # =====================================================================
 
 nC, nS = len(CONFIGS), len(SEEDS)
@@ -294,18 +307,20 @@ print("=" * 70)
 
 for j, (act, K) in enumerate(CONFIGS):
     print(f"\n--- {NAMES[j]} ---", flush=True)
+    
     for s, seed in enumerate(SEEDS):
+    
         tag = act + (f"-K{K}" if K else "")
         a, sp = train_and_eval(act, K, seed, f"{tag} s{seed}")
         acc[j, s], spk[j, s] = a, sp
         print(f"    seed {seed}: {a*100:.2f}%", flush=True)
+        
     extra = "" if torch.isnan(spk[j]).any() else f" | spikes {spk[j].mean():.3f}/{K}"
-    print(f"  {NAMES[j]}: {acc[j].mean()*100:.2f}% +/- {acc[j].std()*100:.2f}{extra}",
-          flush=True)
+    print(f"  {NAMES[j]}: {acc[j].mean()*100:.2f}% +/- {acc[j].std()*100:.2f}{extra}", flush=True)
 
 
 # =====================================================================
-#  6. Summary
+#                       SUMMARY+PLOT
 # =====================================================================
 
 print("\n" + "=" * 70)

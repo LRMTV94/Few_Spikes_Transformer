@@ -21,8 +21,9 @@ for f in (JETNET_JSON, TIMESEP_JSON):
 jn = json.load(open(JETNET_JSON))
 ts = json.load(open(TIMESEP_JSON))
 
-
+# ================================================================
 # JetNet: accuracy per configuration + accuracy vs spike activity
+# ================================================================
 
 acc = np.array(jn["accuracy"]) * 100
 spk = np.array(jn["spikes"])
@@ -53,14 +54,13 @@ sp_std = [spk[j].std(ddof=1) for j in range(1, len(cfg))]
 ac_mean = [acc[j].mean() for j in range(1, len(cfg))]
 ac_std = [acc[j].std(ddof=1) for j in range(1, len(cfg))]
 
-ax[1].errorbar(sp_mean, ac_mean, yerr=ac_std, xerr=sp_std, fmt="o", capsize=4,
-               color="tab:blue", markersize=8)
+ax[1].errorbar(sp_mean, ac_mean, yerr=ac_std, xerr=sp_std, fmt="o", capsize=4, color="tab:blue", markersize=8)
+
 for K, s, a in zip(Ks, sp_mean, ac_mean):
-    ax[1].annotate(f"K={K}", (s, a), textcoords="offset points",
-                   xytext=(8, -12), fontsize=9)
+    ax[1].annotate(f"K={K}", (s, a), textcoords="offset points", xytext=(8, -12), fontsize=9)
+    
 ax[1].axhline(acc[0].mean(), color="tab:green", ls="--", lw=1.5, label="GELU")
-ax[1].axhspan(acc[0].mean() - acc[0].std(ddof=1),
-              acc[0].mean() + acc[0].std(ddof=1), color="tab:green", alpha=0.12)
+ax[1].axhspan(acc[0].mean() - acc[0].std(ddof=1), acc[0].mean() + acc[0].std(ddof=1), color="tab:green", alpha=0.12)
 ax[1].set_xlabel("spikes per neuron")
 ax[1].set_ylabel("test accuracy [%]")
 ax[1].set_title("Accuracy vs activity — more spikes buy nothing")
@@ -71,8 +71,9 @@ fig.tight_layout()
 fig.savefig(FIG / "jetnet_accuracy.png", dpi=150, bbox_inches="tight")
 plt.close(fig)
 
-
+# ----------------------------------------------------------------
 # Cross-task summary: gap distribution + spike budget usage
+# ---------------------------------------------------------------
 
 tacc = np.array(ts["accuracy"]) * 100          # (n_time_sep, n_configs, n_seeds)
 tspk = np.array(ts["spikes"])
@@ -85,7 +86,7 @@ syn_gaps = [tacc[i, 0].mean() - tacc[i, j].mean()
 jn_gaps = [acc[0].mean() - acc[j].mean() for j in range(1, len(cfg))]
 pooled_std = acc.std(1, ddof=1).mean()
 
-rng = np.random.default_rng(0)                 # jitter
+rng = np.random.default_rng(0)
 fig, ax = plt.subplots(1, 2, figsize=(12, 4.2))
 
 ax[0].axhline(0, color="k", lw=1)
@@ -104,12 +105,14 @@ ax[0].grid(alpha=0.3, axis="y")
 
 syn_spk = [tspk[:, j, :].mean() for j in range(1, tspk.shape[1])]
 kmax = max(max(tKs), max(Ks))
+
 ax[1].plot(tKs, syn_spk, marker="o", color="tab:blue", label="synthetic rings")
 ax[1].plot(Ks, sp_mean, marker="D", color="tab:red", label="JetNet")
 ax[1].plot([1, kmax], [1, kmax], ls=":", color="grey", lw=1, label="full budget (K)")
 ax[1].set_xscale("log", base=2)
 ax[1].set_yscale("log", base=2)
 ax[1].set_xticks(sorted(set(tKs + Ks)))
+
 ax[1].get_xaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
 ax[1].set_xlabel("K (time steps available)")
 ax[1].set_ylabel("spikes actually emitted per neuron")

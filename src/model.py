@@ -2,8 +2,10 @@ import math
 import torch
 import torch.nn as nn
 
+# ===============================================
+#            SURROGATE GRADIENT
+# ===============================================
 
-# FS Neuron + Helpers
 class TriangularSpike(torch.autograd.Function):
     @staticmethod
     def forward(ctx, x, width):
@@ -20,6 +22,10 @@ class TriangularSpike(torch.autograd.Function):
 
 spike = TriangularSpike.apply
 
+
+# ===============================================
+#               FS-NEURON
+# ===============================================
 
 class FSNeuron(nn.Module):
     def __init__(self, K, surrogate_width):
@@ -47,6 +53,9 @@ class FSNeuron(nn.Module):
 
         return out
 
+# ===============================================
+#                 HELPER
+# ===============================================
 
 def make_activation(kind, K, width):
     if kind == "gelu":
@@ -58,12 +67,15 @@ def make_activation(kind, K, width):
     raise ValueError(f"unknown activation: {kind}")
 
 
-# Transformer (Architecture)
+# ===============================================
+#                TRASFORMER
+# ===============================================
 
 class MultiHeadSelfAttention(nn.Module):
-    def __init__(self, d_model, n_heads):
+        
+    def __init__(self, d_model, n_heads): 
         super().__init__()
-
+       
         assert d_model % n_heads == 0
         self.n_heads = n_heads
         self.d_head = d_model // n_heads
@@ -71,7 +83,7 @@ class MultiHeadSelfAttention(nn.Module):
         self.proj = nn.Linear(d_model, d_model)
 
     def forward(self, x, key_mask):
-        # key_mask: (B, T) bool, True = token reale, False = padding
+    
         B, T, C = x.shape
         qkv = self.qkv(x).reshape(B, T, 3, self.n_heads, self.d_head)
         q, k, v = qkv.permute(2, 0, 3, 1, 4)
@@ -81,10 +93,54 @@ class MultiHeadSelfAttention(nn.Module):
         att = att.softmax(dim=-1)
 
         out = (att @ v).transpose(1, 2).reshape(B, T, C)
+        
         return self.proj(out)
 
+        
+class NormedSoftmaxAttention(nn.Module):
+ 
+    """Softmax attention with BatchNorm on Q, K, V """
+ 
+    def __init__(self, d_model, n_heads):
+        super().__init__()
+ 
+        assert d_model % n_heads == 0
+        self.n_heads = n_heads
+        self.d_head = d_model // n_heads
+        self.qkv = nn.Linear(d_model, 3 * d_model)
+        self.proj = nn.Linear(d_model, d_model)
+ 
+        self.norm_q = nn.BatchNorm1d(d_model)
+        self.norm_k = nn.BatchNorm1d(d_model)
+        self.norm_v = nn.BatchNorm1d(d_model)
+ 
+    def _bn(self, norm, t):
+        return norm(t.transpose(1, 2)).transpose(1, 2)
+ 
+    def forward(self, x, key_mask):
+        B, T, C = x.shape
+        q, k, v = self.qkv(x).chunk(3, dim=-1)
+ 
+        q = self._bn(self.norm_q, q)
+        k = self._bn(self.norm_k, k)
+        v = self._bn(self.norm_v, v)
+ 
+        def heads(t):
+            return t.reshape(B, T, self.n_heads, self.d_head).transpose(1, 2)
+ 
+        q, k, v = heads(q), heads(k), heads(v)
+ 
+        att = (q @ k.transpose(-2, -1)) / math.sqrt(self.d_head)
+        att = att.masked_fill(~key_mask[:, None, None, :], float("-inf"))
+        att = att.softmax(dim=-1)
+ 
+        out = (att @ v).transpose(1, 2).reshape(B, T, C)
+        
+        return self.proj(out)
+ 
 
 class TransformerBlock(nn.Module):
+
     def __init__(self, d_model, n_heads, mlp_ratio, activation, K, width):
         super().__init__()
 
@@ -107,8 +163,8 @@ class TransformerBlock(nn.Module):
 
 
 class HitTransformer(nn.Module):
-    def __init__(self, in_dim, n_classes, d_model, n_heads, depth, max_hits,
-                 mlp_ratio, activation, K, width):
+
+    def __init__(self, in_dim, n_classes, d_model, n_heads, depth, max_hits, mlp_ratio, activation, K, width):
         super().__init__()
 
         self.embed = nn.Linear(in_dim, d_model)
@@ -127,6 +183,7 @@ class HitTransformer(nn.Module):
         self.head = nn.Linear(d_model, n_classes)
 
     def forward(self, seq, mask):                       # (B,T,3), (B,T) bool
+    
         B, T, _ = seq.shape
         x = self.embed(seq)
         x = torch.cat([self.cls.expand(B, -1, -1), x], dim=1)
@@ -144,16 +201,16 @@ class HitTransformer(nn.Module):
 
 
 if __name__ == "__main__":
+
     B, T = 8, 120
     seq = torch.randn(B, T, 3)
     mask = torch.zeros(B, T, dtype=torch.bool)
+    
     for b in range(B):
         mask[b, : 30 + 5 * b] = True
 
     def build(act):
-        return HitTransformer(in_dim=3, n_classes=3, d_model=64, n_heads=4,
-                              depth=2, max_hits=T, mlp_ratio=4,
-                              activation=act, K=4, width=0.25)
+        return HitTransformer(in_dim=3, n_classes=3, d_model=64, n_heads=4, depth=2, max_hits=T, mlp_ratio=4, activation=act, K=4, width=0.25)
 
     for act in ["gelu", "fs", "relu"]:
         model = build(act)
@@ -164,8 +221,7 @@ if __name__ == "__main__":
               f"{len(model.fs_layers())} FS layers | "
               f"grad={model.embed.weight.grad is not None}")
 
-    # Test (padding)
-    
+    # Test (padding) 
     model = build("fs").eval()
     
     with torch.no_grad():

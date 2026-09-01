@@ -19,14 +19,16 @@ print(f"Device: {device}")
 
 
 # =====================================================================
-#  1. Dataset — sequences of hits (x, y, t)
+#                  SYNTHETIC DATASET
 # =====================================================================
 
 class TemporalRingDataset(Dataset):
-    """Each event is a time-ordered sequence of (x, y, t) hits, zero-padded
+
+    '''
+    Each event is a time-ordered sequence of (x, y, t) hits, zero-padded
     to max_hits. Hits of the same ring share a base time (Cherenkov photons
     arrive together); consecutive rings are separated by `time_sep`.
-    Detector geometry and parameters are deliberately generic."""
+    '''
 
     def __init__(self, n_events, max_rings, hits_per_ring, r_range, spatial_smear, time_sep, time_smear, noise_rate, max_hits, seed, device='cpu'):
 
@@ -82,7 +84,7 @@ class TemporalRingDataset(Dataset):
 
 
 # =====================================================================
-#  2. FS neuron + surrogate gradient
+#                FS NEURON + SURROGATE GRADIENT 
 # =====================================================================
 
 class TriangularSpike(torch.autograd.Function):
@@ -140,7 +142,7 @@ def make_activation(kind, K, width):
 
 
 # =====================================================================
-#  3. Transformer with padding-aware attention
+#                       TRASFORMER
 # =====================================================================
 
 class MultiHeadSelfAttention(nn.Module):
@@ -155,7 +157,6 @@ class MultiHeadSelfAttention(nn.Module):
         self.proj = nn.Linear(d_model, d_model)
 
     def forward(self, x, key_mask):
-        # key_mask: (B, T) bool, True = token reale, False = padding
         B, T, C = x.shape
         qkv = self.qkv(x).reshape(B, T, 3, self.n_heads, self.d_head)
         q, k, v = qkv.permute(2, 0, 3, 1, 4)
@@ -228,7 +229,7 @@ class HitTransformer(nn.Module):
 
 
 # =====================================================================
-#  4. Config
+#                       CONFIGURATION
 # =====================================================================
 
 TIME_SEPS = [0.0, 0.05, 0.1, 0.15, 0.25, 0.4, 0.6]
@@ -300,7 +301,7 @@ def train_and_eval(activation, K, seed, train_dl, test_dl, desc):
 
 
 # =====================================================================
-#  5. Sweep: TIME_SEPS x CONFIGS x SEEDS
+#                         SWEEP: CONFIGS x SEEDS
 # =====================================================================
 
 nT, nC, nS = len(TIME_SEPS), len(CONFIGS), len(SEEDS)
@@ -331,7 +332,7 @@ for i, ts in enumerate(TIME_SEPS):
 
 
 # =====================================================================
-#  6. Summary + plots
+#                       SUMMARY+PLOT
 # =====================================================================
 
 print("\n" + "=" * 74)
